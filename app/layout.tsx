@@ -1,25 +1,35 @@
 import type { Metadata, Viewport } from "next";
 import { pwaColors } from "@/lib/pwa";
-import { Geist, Geist_Mono, Source_Serif_4 } from "next/font/google";
+import localFont from "next/font/local";
 import { getSiteSettings } from "@/lib/data/site";
 import { ThemeScript } from "@/components/theme";
 import { colorThemeOf } from "@/lib/color-themes";
 import "./globals.css";
 
-const geistSans = Geist({
+// Self-hosted (app/fonts, latin subsets of the variable fonts, OFL licences beside them):
+// no request to Google Fonts in dev, builds or the image, so an unreachable
+// fonts.googleapis.com can't stall compiles or loop dev reloads.
+const geistSans = localFont({
+  src: "./fonts/Geist-Variable.woff2",
   variable: "--font-geist-sans",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/GeistMono-Variable.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
+  adjustFontFallback: false,
 });
 
-const sourceSerif = Source_Serif_4({
+const sourceSerif = localFont({
+  src: "./fonts/SourceSerif4-Variable.woff2",
   variable: "--font-source-serif",
-  subsets: ["latin"],
-  weight: ["300", "400", "500"],
+  weight: "200 900",
+  display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
 
 export async function generateMetadata(): Promise<Metadata> {

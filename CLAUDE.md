@@ -231,6 +231,8 @@ Activity log: `logActivity({ user, action, target, meta })` (`lib/activity.ts`, 
 - Files with `"use server"` may only export async functions. Shared zod schemas and types live in `lib/validation.ts`.
 - Dynamic admin pages keep the page component synchronous and put `requireUser()`, `searchParams`, and DB reads in an async child under `<Suspense>`. Without that, the dev overlay reports an "uncached data outside Suspense" error. `app/admin/layout.tsx` sets `instant = false`.
 - Use SQL `now()` instead of `new Date()` in queries that run while rendering. Cache Components rejects `new Date()` during prerender.
+- Site fonts are self-hosted with `next/font/local` (`app/fonts`: latin subsets of the variable Geist, Geist Mono and Source Serif 4 woff2, OFL licences beside them). Don't switch back to `next/font/google`: when fonts.googleapis.com is unreachable, every dev request retries the download and the browser gets stuck in an HMR reload loop, and builds need the network.
+- If the dev page keeps reloading with `reloadPage: "HMR hash mismatch"` and `restart` for the entry chunk list on every HMR connect, the persistent Turbopack cache is inconsistent: stop the dev server, delete `.next/dev`, start again.
 - Next 16 blocks dev assets for non-localhost origins. `next.config.ts` adds the machine's IPs and `DEV_ORIGINS` to `allowedDevOrigins`.
 
 Per `AGENTS.md`, the bundled docs in `node_modules/next/dist/docs/` (`01-app/` for the App Router) are the source of truth for Next.js APIs. Read them instead of relying on prior knowledge.
