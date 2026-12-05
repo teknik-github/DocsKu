@@ -144,6 +144,20 @@ Aplikasi berjalan sebagai image Docker yang dibangun GitHub (`ghcr.io/teknik-git
 
 Dari dasbor, **Pengaturan → Cadangan & ekspor** mengunduh dokumentasi sebagai ZIP berisi berkas MDX per halaman (bisa diimpor kembali), atau data lengkap sebagai JSON tanpa rahasia. **Halaman → Impor** menerima berkas Markdown/MDX atau ZIP dari GitBook, Notion, Docusaurus, Mintlify, atau ekspor Docsku, dan menjadikannya draf.
 
+### Lupa password (CLI di server)
+
+Kalau tidak ada admin yang bisa masuk, atur ulang dari server. Perintah `docsku` ada di dalam container `app`:
+
+```bash
+pnpm prod:cli users                                   # daftar akun: email, peran, 2FA
+pnpm prod:cli reset-password admin@contoh.com         # password baru diketik dua kali, tidak ditampilkan
+pnpm prod:cli reset-password admin@contoh.com --generate    # buat password acak, ditampilkan sekali
+pnpm prod:cli reset-password admin@contoh.com --reset-2fa   # sekalian matikan verifikasi dua langkah
+pnpm prod:cli reset-2fa admin@contoh.com              # hanya matikan verifikasi dua langkah
+```
+
+`pnpm prod:cli …` sama dengan `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production exec app docsku …`; di dalam container cukup `docsku …`. Untuk skrip, `--password-stdin` membaca password dari stdin (pakai `exec -T`). Akun yang direset dikeluarkan dari semua perangkat, dan kejadiannya tercatat di **Aktivitas** sebagai "CLI server". Di development: `pnpm docsku reset-password <email>` (membaca `DATABASE_URL` dari `.env.local`). Admin yang masih bisa masuk cukup memakai tombol kunci di **Pengguna**.
+
 ### Cloudflare
 
 Di belakang Cloudflare, `X-Forwarded-For` dari proxy Anda berisi IP server Cloudflare, bukan IP pengunjung, sehingga batas per IP (login, komentar, statistik) akan dipakai bersama semua pengunjung. Isi `TRUST_PROXY=cloudflare` di `.env.production`: aplikasi lalu membaca IP pengunjung dari header `CF-Connecting-IP`.
@@ -181,6 +195,7 @@ Catatan:
 | `pnpm release <versi>` | Menaikkan versi, membuat tag, dan GitHub release |
 | `pnpm backup` / `pnpm backup -- --prod` | Arsip database + gambar ke `backups/` |
 | `pnpm restore -- <arsip> [--prod] --yes` | Memulihkan arsip (mengganti database) |
+| `pnpm prod:cli reset-password <email>` | Atur ulang password dari server (juga `users`, `reset-2fa`; dev: `pnpm docsku …`) |
 
 ## Catatan
 

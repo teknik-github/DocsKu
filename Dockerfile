@@ -18,7 +18,7 @@ COPY . .
 ARG NEXT_DEPLOYMENT_ID
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_DEPLOYMENT_ID=$NEXT_DEPLOYMENT_ID
-RUN pnpm build
+RUN pnpm build && pnpm build:cli
 
 FROM node:24-alpine AS runner
 WORKDIR /app
@@ -36,6 +36,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # Applied automatically at startup (lib/migrate.ts).
 COPY --from=builder --chown=nextjs:nodejs /app/db/migrations ./db/migrations
+# Account recovery from the server: `docker compose exec app docsku help` (cli/docsku.ts, one bundled file).
+COPY --from=builder --chown=root:root /app/build/cli/docsku.mjs ./cli/docsku.mjs
+RUN printf '#!/bin/sh\nexec node /app/cli/docsku.mjs "$@"\n' > /usr/local/bin/docsku && chmod 755 /usr/local/bin/docsku
 USER nextjs
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cli": "esbuild cli/docsku.ts --bundle --platform=node --format=esm --target=node24 --outfile=build/cli/docsku.mjs --log-level=warning",
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",
@@ -15,12 +16,14 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx db/seed/run.mts",
     "db:studio": "drizzle-kit studio",
+    "docsku": "tsx cli/docsku.ts",
     "prod:deploy": "sh deploy/deploy.sh",
     "release": "sh deploy/release.sh",
     "backup": "sh deploy/backup.sh",
     "restore": "sh deploy/restore.sh",
     "prod:logs": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production logs -f app",
-    "prod:stop": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production stop app"
+    "prod:stop": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production stop app",
+    "prod:cli": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production exec app docsku"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
@@ -68,6 +71,7 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
     "tailwindcss": "^4",
