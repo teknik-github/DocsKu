@@ -6,6 +6,7 @@ import { Copy, Plus, RotateCw, Send, Trash2, Webhook } from "lucide-react";
 import { createWebhook, deleteWebhook, redeliver, testWebhook, updateWebhook } from "@/app/admin/_actions/notifications";
 import { confirmDialog } from "@/components/admin/dialog";
 import { Alert, Button, Field, Input, Panel, Select } from "@/components/admin/ui";
+import { copyText } from "@/lib/copy-text";
 import { WEBHOOK_EVENTS, WEBHOOK_KINDS, type WebhookEventKey, type WebhookKind } from "@/lib/notifications/catalog";
 import type { DeliveryView, WebhookView } from "@/lib/notifications/admin";
 
@@ -117,7 +118,7 @@ export function WebhooksPanel({ hooks, deliveries, canEncrypt }: { hooks: Webhoo
             <p className="text-xs text-fg-muted">Verifikasi header X-Docsku-Signature: sha256=HMAC-SHA256(rahasia, isi permintaan mentah).</p>
             <div className="flex gap-2">
               <code className="min-w-0 flex-1 truncate rounded bg-surface px-2 py-1.5 font-mono text-xs select-all">{secret}</code>
-              <Button size="sm" variant="secondary" onClick={() => navigator.clipboard?.writeText(secret)}>
+              <Button size="sm" variant="secondary" onClick={async () => setMessage((await copyText(secret)) ? { tone: "success", text: "Rahasia disalin." } : { tone: "error", text: "Gagal menyalin otomatis; salin manual dari kotak di sampingnya." })}>
                 <Copy className="size-3.5" />
                 Salin
               </Button>

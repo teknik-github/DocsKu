@@ -8,6 +8,7 @@ import { uploadImage } from "@/components/admin/editor/image-dialog";
 import { formatBytes, formatDateTime } from "@/components/admin/format";
 import { Alert, Button, Panel } from "@/components/admin/ui";
 import { confirmDialog } from "@/components/admin/dialog";
+import { copyText } from "@/lib/copy-text";
 
 type Item = {
   id: string;
@@ -42,7 +43,13 @@ export function MediaLibrary({ items }: { items: Item[] }) {
   }
 
   async function copy(item: Item) {
-    await navigator.clipboard.writeText(new URL(item.url, window.location.origin).toString());
+    const url = new URL(item.url, window.location.origin).toString();
+    // copyText also works on plain-HTTP addresses, where navigator.clipboard doesn't exist.
+    if (!(await copyText(url))) {
+      setError(`Gagal menyalin otomatis. Salin manual: ${url}`);
+      return;
+    }
+    setError("");
     setCopied(item.id);
     setTimeout(() => setCopied(null), 1500);
   }
