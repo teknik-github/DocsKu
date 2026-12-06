@@ -5,7 +5,8 @@ import type { JSONContent } from "@tiptap/core";
 import { buildingWithoutDatabase, db, schema } from "@/db";
 import { headingIds, textOf, walk } from "@/lib/content/doc";
 import { toMarkdown } from "@/lib/content/markdown";
-import { getNavigation } from "@/lib/data/site";
+import { getNavigation, getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 import { allPages, slugToHref } from "@/lib/navigation";
 import type { ChatMessage } from "@/lib/ai/client";
 
@@ -71,7 +72,8 @@ export async function getAskCorpus(locale?: string): Promise<AskChunk[]> {
       .from(schema.pages)
       .where(and(eq(schema.pages.status, "published"), eq(schema.pages.kind, "doc"), eq(schema.pages.visibility, "public"))),
   ]);
-  const content = new Map(rows.map((row) => [slugToHref(row.slug), row.content]));
+  const library = await getSnippetLibrary();
+  const content = new Map(rows.map((row) => [slugToHref(row.slug), expandSnippets(row.content, library)]));
   return allPages(tabs).flatMap((page) => {
     const doc = content.get(page.href);
     return doc ? chunkPage(doc, page.href, page.title, `${page.tab} › ${page.section}`) : [];

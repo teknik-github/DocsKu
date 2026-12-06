@@ -10,6 +10,7 @@ import { authorize } from "@/lib/auth/dal";
 import { logActivity } from "@/lib/activity";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createSession, destroyUserSessions } from "@/lib/auth/session";
+import { clearHits, loginAccountKey } from "@/lib/auth/limits";
 import { emailSchema, fieldErrors, keepValues, passwordSchema, type FormState } from "@/lib/validation";
 
 const role = z.enum(["admin", "editor", "contributor"]);
@@ -79,12 +80,26 @@ export async function resetPassword(userId: string, password: string) {
     .update(schema.users)
     .set({ passwordHash: await hashPassword(parsed.data) })
     .where(eq(schema.users.id, userId))
-    .returning({ name: schema.users.name });
+    .returning({ name: schema.users.name, email: schema.users.email });
   if (!target) return { ok: false as const, error: "Pengguna tidak ditemukan." };
   await logActivity({ user, action: "user.password_reset", target: { type: "user", id: userId, label: target.name } });
+  // A new password also lifts a lock from failed logins with the old one.
+  await clearHits(loginAccountKey(target.email));
   // Sign the user out everywhere with the old password.
   await destroyUserSessions(userId);
   if (userId === user.id) await createSession(user.id);
+  return { ok: true as const };
+}
+
+/** "Buka kunci": clears the failed-login lock on an account (the per-IP limit stays). */
+export async function unlockUser(userId: string) {
+  const user = await authorize("admin");
+  if ("error" in user) return { ok: false as const, error: user.error };
+  if (!isId(userId)) return { ok: false as const, error: "Pengguna tidak ditemukan." };
+  const [target] = await db.select({ name: schema.users.name, email: schema.users.email }).from(schema.users).where(eq(schema.users.id, userId));
+  if (!target) return { ok: false as const, error: "Pengguna tidak ditemukan." };
+  await clearHits(loginAccountKey(target.email));
+  await logActivity({ user, action: "user.unlock", target: { type: "user", id: userId, label: target.name } });
   return { ok: true as const };
 }
 

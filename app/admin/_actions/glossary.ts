@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { authorize } from "@/lib/auth/dal";
 import { logActivity } from "@/lib/activity";
+import { forgetRouteExistence } from "@/lib/route-exists";
 import { DEFAULT_GLOSSARY } from "@/lib/data/site";
 import type { GlossarySettings, GlossaryTerm } from "@/lib/site-types";
 import { configReady, getAiConfig } from "@/lib/ai/config";
@@ -40,6 +41,8 @@ async function writeGlossary(value: GlossarySettings) {
     .values({ key: "glossary", value })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value } });
   updateTag("settings");
+  // /glosarium is a real 404 while the glossary is empty (decided in proxy.ts).
+  forgetRouteExistence();
 }
 
 const keyOf = (text: string) => text.trim().toLocaleLowerCase("id");

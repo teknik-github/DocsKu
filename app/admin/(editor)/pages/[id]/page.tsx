@@ -10,6 +10,9 @@ import { isAiReady } from "@/lib/ai/config";
 import { navigationForEditor, readAutomation } from "@/lib/automation";
 import { readingAdvicePrompt } from "@/lib/ai/insights";
 import { readWritingStyle } from "@/lib/ai/style-server";
+import { readSnippets } from "@/lib/data/snippets";
+import { textOf } from "@/lib/content/doc";
+import type { SnippetSettings } from "@/lib/snippets";
 
 export const metadata = { title: "Edit halaman" };
 
@@ -70,6 +73,15 @@ async function EditorLoader({ params, searchParams }: Pick<PageProps<"/admin/pag
       initialNote={initialNote}
       initialChat={initialChat ?? undefined}
       styleAvoid={(await readWritingStyle()).avoid}
+      snippets={editorSnippets(await readSnippets())}
     />
   );
+}
+
+/** The library as the editor needs it: no Markdown sources, a short text excerpt per block. */
+function editorSnippets(snippets: SnippetSettings) {
+  return {
+    blocks: snippets.blocks.map((block) => ({ key: block.key, title: block.title, excerpt: textOf(block.content).replace(/\s+/g, " ").trim().slice(0, 200) })),
+    variables: snippets.variables.map((variable) => ({ key: variable.key, value: variable.value })),
+  };
 }

@@ -6,6 +6,7 @@ import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 import {
+  Braces,
   ChevronRight,
   Code,
   Heading2,
@@ -27,9 +28,10 @@ import {
   Workflow,
   SquareCode,
   Table,
+  SquareStack,
   type LucideIcon,
 } from "lucide-react";
-import { templates } from "@/components/admin/editor/nodes";
+import { templates, type EditorSnippets } from "@/components/admin/editor/nodes";
 
 export type SlashItem = {
   title: string;
@@ -43,7 +45,7 @@ export type SlashItem = {
  * Every block that can be inserted with "/". `requestImage` opens the image
  * dialog; `requestAi`, when AI Write is enabled, opens the AI panel.
  */
-export function slashItems(requestImage: () => void, requestAi?: (pos: number) => void, home = false): SlashItem[] {
+export function slashItems(requestImage: () => void, requestAi?: (pos: number) => void, home = false, snippets?: EditorSnippets): SlashItem[] {
   const insert = (content: ReturnType<(typeof templates)[keyof typeof templates]>) => (editor: Editor, range: Range) =>
     editor.chain().focus().deleteRange(range).insertContent(content).run();
 
@@ -97,6 +99,25 @@ export function slashItems(requestImage: () => void, requestAi?: (pos: number) =
       },
     },
     { title: "Garis pemisah", description: "Pemisah horizontal", icon: Minus, keywords: "hr divider garis", run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
+    // Snippets from /admin/snippets: a block, or a variable's {{key}} typed in.
+    ...(snippets?.blocks ?? []).map(
+      (block): SlashItem => ({
+        title: `Snippet: ${block.title}`,
+        description: block.excerpt || block.key,
+        icon: SquareStack,
+        keywords: `snippet blok pakai ulang reuse ${block.key} ${block.title}`,
+        run: insert({ type: "snippet", attrs: { name: block.key } }),
+      }),
+    ),
+    ...(snippets?.variables ?? []).map(
+      (variable): SlashItem => ({
+        title: `{{${variable.key}}}`,
+        description: `Variabel: ${variable.value}`,
+        icon: Braces,
+        keywords: `variabel variable snippet ${variable.key} ${variable.value}`,
+        run: (e, r) => e.chain().focus().deleteRange(r).insertContent(`{{${variable.key}}}`).run(),
+      }),
+    ),
   ];
 }
 
@@ -171,12 +192,12 @@ const SlashMenu = forwardRef<MenuHandle, SuggestionProps<SlashItem>>(function Sl
   );
 });
 
-export const SlashCommand = Extension.create<{ requestImage: () => void; requestAi?: (pos: number) => void; home?: boolean }>({
+export const SlashCommand = Extension.create<{ requestImage: () => void; requestAi?: (pos: number) => void; home?: boolean; snippets?: EditorSnippets }>({
   name: "slashCommand",
-  addOptions: () => ({ requestImage: () => {}, requestAi: undefined, home: false }),
+  addOptions: () => ({ requestImage: () => {}, requestAi: undefined, home: false, snippets: undefined }),
   addProseMirrorPlugins() {
     const requestAi = this.options.requestAi;
-    const items = slashItems(() => this.options.requestImage(), requestAi && ((pos) => requestAi(pos)), this.options.home);
+    const items = slashItems(() => this.options.requestImage(), requestAi && ((pos) => requestAi(pos)), this.options.home, this.options.snippets);
     return [
       Suggestion<SlashItem>({
         editor: this.editor,

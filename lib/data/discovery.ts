@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { buildingWithoutDatabase, db, schema } from "@/db";
 import { toMarkdown } from "@/lib/content/markdown";
 import { allPages, slugToHref } from "@/lib/navigation";
-import { getLanguageSettings, getNavigation, getSiteSettings } from "@/lib/data/site";
+import { getLanguageSettings, getNavigation, getSiteSettings, getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 
 /**
  * What crawlers and AI tools read: /sitemap.xml, /robots.txt, /llms.txt and
@@ -78,11 +79,11 @@ export async function getFullMarkdown(): Promise<{ name: string; description: st
   cacheLife("max");
   const site = await getSiteSettings();
   if (buildingWithoutDatabase) return { name: site.name, description: site.description, pages: [] };
-  const rows = await orderedRows();
+  const [rows, library] = await Promise.all([orderedRows(), getSnippetLibrary()]);
   return {
     name: site.name,
     description: site.description,
-    pages: rows.map(({ row, title }) => ({ href: slugToHref(row.slug), title, markdown: toMarkdown(row.content) })),
+    pages: rows.map(({ row, title }) => ({ href: slugToHref(row.slug), title, markdown: toMarkdown(expandSnippets(row.content, library)) })),
   };
 }
 

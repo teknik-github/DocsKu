@@ -1,7 +1,7 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { countHit, findRedirect, normalisePath } from "@/lib/redirects";
 import { widgetEnabled, widgetFrameSources } from "@/lib/widget-frame";
-import { PROXY_SESSION_COOKIE, authorExists, docPathAccess, languageHomeExists, widgetArticleExists } from "@/lib/route-exists";
+import { PROXY_SESSION_COOKIE, authorExists, docPathAccess, glossaryExists, languageHomeExists, widgetArticleExists } from "@/lib/route-exists";
 
 /** First path segments owned by other routes; anything else with one segment may be a language home (/<code>). */
 const TOP_LEVEL = new Set(["admin", "api", "docs", "internal", "penulis", "preview", "cover", "media", "widget", "terbaru", "glosarium", "_next"]);
@@ -50,6 +50,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (author) return (await exists(() => authorExists(safeDecode(author[1])))) ? NextResponse.next() : notFoundResponse(request);
   const single = pathname.match(/^\/([^/.]+)\/?$/);
   if (single) {
+    if (single[1] === "glosarium") return (await exists(glossaryExists)) ? NextResponse.next() : notFoundResponse(request);
     if (TOP_LEVEL.has(single[1])) return NextResponse.next();
     return (await exists(() => languageHomeExists(safeDecode(single[1])))) ? NextResponse.next() : notFoundResponse(request);
   }

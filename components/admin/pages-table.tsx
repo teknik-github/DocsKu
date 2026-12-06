@@ -11,6 +11,7 @@ import type { CategoryGroup } from "@/lib/categories";
 import { formatDateTime } from "@/components/admin/format";
 import { Button, Panel, StatusBadge } from "@/components/admin/ui";
 import { confirmDialog } from "@/components/admin/dialog";
+import { TrashUndoBanner } from "@/components/admin/trash";
 import { Avatar } from "@/components/avatar";
 import { QUALITY_FAIR, QUALITY_GOOD } from "@/components/admin/editor/quality";
 
@@ -62,6 +63,7 @@ export function PagesTable({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [trashed, setTrashed] = useState<{ ids: string[]; label: string } | null>(null);
 
   const allSelected = pages.length > 0 && pages.every((page) => selected.has(page.id));
   const toggle = (id: string) =>
@@ -100,7 +102,7 @@ export function PagesTable({
   async function removeSelected() {
     const ok = await confirmDialog({
       title: `Hapus ${selected.size} halaman?`,
-      message: "Halaman beserta semua revisinya dihapus permanen. Tindakan ini tidak bisa dibatalkan.",
+      message: "Halaman dipindahkan ke tempat sampah dan hilang dari situs. Anda bisa memulihkannya selama 30 hari.",
       confirmLabel: "Hapus halaman",
       tone: "danger",
     });
@@ -110,18 +112,26 @@ export function PagesTable({
       if (!result.ok) setError(result.error);
       else {
         setSelected(new Set());
+        setTrashed({ ids: result.trashIds, label: result.count === 1 ? "1 halaman" : `${result.count} halaman` });
         router.refresh();
       }
     });
   }
 
+  const undo = trashed && <TrashUndoBanner key={trashed.ids.join()} ids={trashed.ids} label={trashed.label} />;
+
   if (pages.length === 0) {
     return (
-      <Panel className="px-5 py-14 text-center text-sm text-fg-subtle">{empty}</Panel>
+      <>
+        {undo}
+        <Panel className="px-5 py-14 text-center text-sm text-fg-subtle">{empty}</Panel>
+      </>
     );
   }
 
   return (
+    <>
+    {undo}
     <Panel className="overflow-hidden">
       {selected.size > 0 && (
         <div className="flex items-center justify-between gap-3 border-b border-line bg-fill/50 px-4 py-2">
@@ -302,6 +312,7 @@ export function PagesTable({
         </table>
       </div>
     </Panel>
+    </>
   );
 }
 

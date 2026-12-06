@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookA,
+  Braces,
   GitBranch,
   CalendarCheck,
   ChartColumn,
@@ -82,6 +83,7 @@ const GROUPS: Group[] = [
       },
       { href: "/admin/media", label: "Media", icon: ImageIcon },
       { href: "/admin/glossary", label: "Glosarium", icon: BookA, need: "glossary.manage" },
+      { href: "/admin/snippets", label: "Snippet", icon: Braces, need: "snippets.manage" },
       { href: "/admin/ai", label: "AI Chat", icon: MessageSquareText },
     ],
   },

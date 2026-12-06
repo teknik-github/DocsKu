@@ -9,7 +9,8 @@ import { getPageForEditor } from "@/lib/data/admin";
 import { DocArticle, DocSkeleton } from "@/components/doc-article";
 import { HomeArticle } from "@/components/home-article";
 import { PublicationArticle } from "@/components/publication/registry";
-import { getGlossary, getNavigation, getSiteSettings, readingMinutes } from "@/lib/data/site";
+import { getGlossary, getNavigation, getSiteSettings, getSnippetLibrary, readingMinutes } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 import { getAuthor } from "@/lib/data/authors";
 import { AuthorBox } from "@/components/author";
 
@@ -44,13 +45,15 @@ async function Preview({ params }: Pick<PageProps<"/preview/[id]">, "params">) {
     </div>
   );
 
-  if (page.kind === "home") return <HomeArticle doc={page.draftContent} banner={banner} />;
+  // Readers get snippet values, so the preview shows them too.
+  const body = expandSnippets(page.draftContent, await getSnippetLibrary());
+  if (page.kind === "home") return <HomeArticle doc={body} banner={banner} />;
 
   // Preview with the layout visitors will see.
   // A translation previews with its language's navigation.
   const locale = page.translationOf ? page.locale : undefined;
   const [site, tabs, glossary] = await Promise.all([getSiteSettings(), getNavigation(locale), getGlossary()]);
-  const doc = glossary.tooltips && !page.translationOf ? applyGlossary(page.draftContent, glossary.terms) : page.draftContent;
+  const doc = glossary.tooltips && !page.translationOf ? applyGlossary(body, glossary.terms) : body;
   const layout = site.layout ?? "docs";
   const author = site.showAuthors === false ? null : await getAuthor(page.authorId ?? page.updatedById);
   const footer = <AuthorBox author={author} />;
@@ -62,7 +65,7 @@ async function Preview({ params }: Pick<PageProps<"/preview/[id]">, "params">) {
       doc,
       cover: page.draftCoverImage,
       publishedAt: page.publishedAt?.toISOString() ?? null,
-      readingMinutes: readingMinutes(page.draftContent),
+      readingMinutes: readingMinutes(body),
       author,
     };
     return (

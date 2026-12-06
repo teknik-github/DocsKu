@@ -25,7 +25,10 @@ test.describe("video and diagram blocks", () => {
     await page.getByLabel("Keterangan video").fill(`Video uji ${id}`);
 
     // "/" menu → Diagram (starts with a sample flowchart, previewed in the editor).
+    // A fresh line, so "/" starts a command even if the empty paragraph was used up.
     await page.locator(".ProseMirror > p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
     await page.keyboard.type("/diagram");
     await page.keyboard.press("Enter");
     await expect(page.locator(".ProseMirror [data-mermaid] svg")).toBeVisible({ timeout: 20_000 });

@@ -1,6 +1,8 @@
 /**
- * Small in-memory limiter for login attempts. Good enough for a single server;
- * use a shared store (e.g. Redis) if you run several instances.
+ * Small in-memory limiter for busy public endpoints (comments, Tanya AI, PDF,
+ * MCP, AI). Per process and reset by a restart, which is fine for those.
+ * Failed logins and password reset requests use lib/auth/limits.ts instead
+ * (PostgreSQL), so they hold across restarts and the CLI can clear them.
  */
 const attempts = new Map<string, { count: number; resetAt: number }>();
 

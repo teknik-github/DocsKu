@@ -86,6 +86,14 @@ Klien hanya melihat tool yang diizinkan tokennya. Token bertindak atas nama pemi
 
 **AI Chat memakai server MCP lain** (khusus admin). Tambahkan alamat server MCP jarak jauh (Streamable HTTP) beserta header login bila perlu (disimpan terenkripsi). Docsku mengambil daftar tool-nya, lalu Anda memilih tool mana yang boleh dipakai agen. Tool yang ditandai server sebagai baca saja langsung aktif; tool yang bisa mengubah sesuatu harus diaktifkan manual.
 
+## Tempat sampah
+
+Halaman yang dihapus masuk **Halaman → Tempat sampah** selama 30 hari, beserta revisi, komentar, catatan, statistik, dan tempatnya di navigasi. Setelah menghapus muncul tombol **Urungkan**; dari tempat sampah halaman bisa dipulihkan (alamatnya tetap, kecuali sudah dipakai halaman lain) atau dihapus permanen. Setelah 30 hari halaman dihapus permanen otomatis.
+
+## Snippet
+
+Buka **Snippet** di dashboard untuk teks yang dipakai di banyak halaman. **Variabel** ditulis `{{nama}}` di mana saja dalam isi halaman, termasuk blok kode dan tautan, misalnya `{{versi}}` atau `{{harga}}`. **Blok** adalah potongan konten (Markdown/MDX) yang disisipkan lewat menu "/" di editor. Ubah nilainya sekali, dan semua halaman yang memakainya ikut berubah untuk pembaca, termasuk pencarian, PDF, ekspor, dan Tanya AI.
+
 ## Redirect
 
 Saat slug halaman yang sudah terbit diubah, alamat lamanya otomatis dialihkan (308) ke halaman itu. Pengalihan ini ikut slug terbaru, jadi tidak ada rantai redirect. Redirect manual (path di bawah `/docs` ke halaman, path lain, atau URL luar) dikelola admin di **Redirect** (`/admin/redirects`), lengkap dengan jumlah pemakaian. Halaman yang terbit selalu menang atas redirect dari alamatnya sendiri.
@@ -144,9 +152,11 @@ Aplikasi berjalan sebagai image Docker yang dibangun GitHub (`ghcr.io/teknik-git
 
 Dari dasbor, **Pengaturan → Cadangan & ekspor** mengunduh dokumentasi sebagai ZIP berisi berkas MDX per halaman (bisa diimpor kembali), atau data lengkap sebagai JSON tanpa rahasia. **Halaman → Impor** menerima berkas Markdown/MDX atau ZIP dari GitBook, Notion, Docusaurus, Mintlify, atau ekspor Docsku, dan menjadikannya draf.
 
-### Lupa password (CLI di server)
+### Lupa password
 
-Kalau tidak ada admin yang bisa masuk, atur ulang dari server. Perintah `docsku` ada di dalam container `app`:
+Kalau email sudah diatur (**Pengaturan → Email**), setiap orang bisa memakai **Lupa password?** di halaman masuk: tautan atur ulang dikirim ke email akunnya, berlaku 30 menit dan hanya sekali. Atur `SITE_URL` (atau simpan pengaturan email dari alamat dasbor yang benar), karena tautannya memakai alamat itu.
+
+Kalau email belum diatur atau tidak ada admin yang bisa masuk, atur ulang dari server. Perintah `docsku` ada di dalam container `app`:
 
 ```bash
 pnpm prod:cli users                                   # daftar akun: email, peran, 2FA
@@ -154,6 +164,7 @@ pnpm prod:cli reset-password admin@contoh.com         # password baru diketik du
 pnpm prod:cli reset-password admin@contoh.com --generate    # buat password acak, ditampilkan sekali
 pnpm prod:cli reset-password admin@contoh.com --reset-2fa   # sekalian matikan verifikasi dua langkah
 pnpm prod:cli reset-2fa admin@contoh.com              # hanya matikan verifikasi dua langkah
+pnpm prod:cli unlock admin@contoh.com                 # buka kunci setelah terlalu banyak gagal masuk (--all: semua akun)
 ```
 
 `pnpm prod:cli …` sama dengan `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production exec app docsku …`; di dalam container cukup `docsku …`. Untuk skrip, `--password-stdin` membaca password dari stdin (pakai `exec -T`). Akun yang direset dikeluarkan dari semua perangkat, dan kejadiannya tercatat di **Aktivitas** sebagai "CLI server". Di development: `pnpm docsku reset-password <email>` (membaca `DATABASE_URL` dari `.env.local`). Admin yang masih bisa masuk cukup memakai tombol kunci di **Pengguna**.
@@ -195,7 +206,7 @@ Catatan:
 | `pnpm release <versi>` | Menaikkan versi, membuat tag, dan GitHub release |
 | `pnpm backup` / `pnpm backup -- --prod` | Arsip database + gambar ke `backups/` |
 | `pnpm restore -- <arsip> [--prod] --yes` | Memulihkan arsip (mengganti database) |
-| `pnpm prod:cli reset-password <email>` | Atur ulang password dari server (juga `users`, `reset-2fa`; dev: `pnpm docsku …`) |
+| `pnpm prod:cli reset-password <email>` | Atur ulang password dari server (juga `users`, `reset-2fa`, `unlock`; dev: `pnpm docsku …`) |
 
 ## Catatan
 

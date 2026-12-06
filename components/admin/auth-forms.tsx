@@ -2,14 +2,14 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { cancelLoginAction, loginAction, setupAction, verifyLoginAction } from "@/app/admin/(auth)/actions";
+import { cancelLoginAction, forgotPasswordAction, loginAction, resetPasswordAction, setupAction, verifyLoginAction } from "@/app/admin/(auth)/actions";
 import { Alert, Button, Field, Input } from "@/components/admin/ui";
 
-export function LoginForm({ next, notice }: { next?: string; notice?: string }) {
+export function LoginForm({ next, notice, success }: { next?: string; notice?: string; success?: string }) {
   const [state, action, pending] = useActionState(loginAction, undefined);
   return (
     <form action={action} className="space-y-5">
-      {state?.error ? <Alert>{state.error}</Alert> : notice && <Alert>{notice}</Alert>}
+      {state?.error ? <Alert>{state.error}</Alert> : notice ? <Alert>{notice}</Alert> : success && <Alert tone="success">{success}</Alert>}
       <input type="hidden" name="next" value={next ?? ""} />
       <Field label="Email" error={state?.fieldErrors?.email}>
         <Input name="email" type="email" autoComplete="email" placeholder="nama@contoh.com" required autoFocus defaultValue={state?.values?.email} />
@@ -19,6 +19,78 @@ export function LoginForm({ next, notice }: { next?: string; notice?: string }) 
       </Field>
       <Button type="submit" variant="primary" className="w-full" disabled={pending}>
         {pending ? "Masuk…" : "Masuk"}
+      </Button>
+      <p className="text-center text-sm">
+        <Link href="/admin/login/lupa" className="text-accent hover:underline">
+          Lupa password?
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+/** "Lupa password": asks for the address, then says the same thing whether or not it has an account. */
+export function ForgotPasswordForm() {
+  const [state, action, pending] = useActionState(forgotPasswordAction, undefined);
+  if (state?.success) {
+    return (
+      <div className="space-y-5">
+        <Alert tone="success">
+          Kalau <span className="font-medium">{state.values?.email}</span> terdaftar, tautan untuk mengatur ulang password sudah dikirim ke sana. Tautan berlaku 30 menit. Periksa juga folder spam.
+        </Alert>
+        <Link href="/admin/login" className="block text-center text-sm font-medium text-accent hover:underline">
+          Kembali ke halaman masuk
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <form action={action} className="space-y-5">
+      {state?.error && <Alert>{state.error}</Alert>}
+      <Field label="Email akun" error={state?.fieldErrors?.email}>
+        <Input name="email" type="email" autoComplete="email" placeholder="nama@contoh.com" required autoFocus defaultValue={state?.values?.email} />
+      </Field>
+      <Button type="submit" variant="primary" className="w-full" disabled={pending}>
+        {pending ? "Mengirim…" : "Kirim tautan atur ulang"}
+      </Button>
+      <p className="text-center text-sm">
+        <Link href="/admin/login" className="text-fg-muted hover:text-fg">
+          Kembali ke halaman masuk
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+/** The page the reset email links to. */
+export function ResetPasswordForm({ token, email }: { token: string; email: string }) {
+  const [state, action, pending] = useActionState(resetPasswordAction, undefined);
+  if (state?.values?.expired) {
+    return (
+      <div className="space-y-5">
+        <Alert>{state.error}</Alert>
+        <Link href="/admin/login/lupa" className="block text-center text-sm font-medium text-accent hover:underline">
+          Minta tautan baru
+        </Link>
+      </div>
+    );
+  }
+  const errors = state?.fieldErrors ?? {};
+  return (
+    <form action={action} className="space-y-5">
+      {state?.error && <Alert>{state.error}</Alert>}
+      <input type="hidden" name="token" value={token} />
+      <p className="rounded-lg bg-fill px-3 py-2 text-center text-xs text-fg-muted">
+        Untuk akun <span className="font-medium text-fg">{email}</span>
+      </p>
+      <Field label="Password baru" hint="Minimal 10 karakter." error={errors.password}>
+        <Input name="password" type="password" autoComplete="new-password" required minLength={10} autoFocus />
+      </Field>
+      <Field label="Ulangi password baru" error={errors.confirm}>
+        <Input name="confirm" type="password" autoComplete="new-password" required />
+      </Field>
+      <Button type="submit" variant="primary" className="w-full" disabled={pending}>
+        {pending ? "Menyimpan…" : "Simpan password baru"}
       </Button>
     </form>
   );

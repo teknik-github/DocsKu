@@ -1,5 +1,6 @@
 import "server-only";
 import { can } from "@/lib/auth/permissions";
+import { LOGIN_LIMIT_PER_ACCOUNT } from "@/lib/auth/limits";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
@@ -136,10 +137,12 @@ export async function listUsers() {
     last_login: Date | string | null;
     active: boolean;
     two_factor: boolean;
+    locked: boolean;
     avatar: string | null;
     job_title: string | null;
   }>(sql`
     select u.id, u.name, u.email, u.role, u.created_at, (u.totp_enabled_at is not null) as two_factor, u.avatar, u.job_title,
+      exists (select 1 from rate_limits r where r.key = 'login:email:' || lower(u.email) and r.reset_at > now() and r.count >= ${LOGIN_LIMIT_PER_ACCOUNT}) as locked,
       (select count(*) from pages p where p.author_id = u.id and p.kind = 'doc')::int as pages,
       (select max(s.created_at) from sessions s where s.user_id = u.id) as last_login,
       exists (select 1 from sessions s where s.user_id = u.id and s.expires_at > now()) as active
@@ -156,6 +159,7 @@ export async function listUsers() {
     lastLogin: row.last_login ? iso(row.last_login) : null,
     active: row.active,
     twoFactor: row.two_factor,
+    locked: row.locked,
     avatar: row.avatar,
     jobTitle: row.job_title,
   }));

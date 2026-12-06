@@ -6,6 +6,8 @@ import { db, schema } from "@/db";
 import { getCommentSettings } from "@/lib/data/site";
 import { notify } from "@/lib/notify";
 import { isUncountedVisit, readPublicJson } from "@/lib/reader";
+import { getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 
 /**
  * A reader marks a passage of a published article as confusing. It becomes an
@@ -46,7 +48,8 @@ export async function POST(request: Request) {
   if (!page) return Response.json({ error: "Halaman tidak ditemukan." }, { status: 404 });
   // Only passages that are really on the page (no notes with made-up text).
   const flat = (node: JSONContent): string => (node.type === "text" ? (node.text ?? "") : (node.content ?? []).map(flat).join(" "));
-  const pageText = flat(page.content).replace(/\s+/g, " ");
+  // Readers select the text they see, with snippet values filled in.
+  const pageText = flat(expandSnippets(page.content, await getSnippetLibrary())).replace(/\s+/g, " ");
   if (!pageText.includes(quote.slice(0, 120))) return Response.json({ error: "Bagian itu tidak ada di halaman." }, { status: 400 });
 
   const [recent] = await db

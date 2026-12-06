@@ -10,6 +10,7 @@ import { logActivity, pruneActivity } from "@/lib/activity";
 import { notify } from "@/lib/notify";
 import { runNotifications } from "@/lib/notifications/deliver";
 import { runWeeklyLinkCheck } from "@/lib/link-schedule";
+import { runHousekeeping } from "@/lib/housekeeping";
 
 /**
  * Publishes scheduled pages whose time has come. Called every minute by
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     if (page.kind === "doc") await notify({ type: "page.published", pageId: page.id, title: page.title, href: `/docs/${page.slug}`, by: "Jadwal terbit" });
   }
   await pruneActivity();
+  await runHousekeeping();
 
   // Make the new pages visible right away rather than on the next background refresh.
   if (published.length) {

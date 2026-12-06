@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, KeyRound, PenLine, Search, Send, ShieldCheck, ShieldOff, Shuffle, Trash2, UserPlus, X } from "lucide-react";
-import { changeRole, createUser, deleteUser, resetPassword } from "@/app/admin/_actions/users";
+import { Check, Copy, KeyRound, LockOpen, PenLine, Search, Send, ShieldCheck, ShieldOff, Shuffle, Trash2, UserPlus, X } from "lucide-react";
+import { changeRole, createUser, deleteUser, resetPassword, unlockUser } from "@/app/admin/_actions/users";
 import { resetUserTwoFactor } from "@/app/admin/_actions/two-factor";
 import { formatDateTime } from "@/components/admin/format";
 import { Alert, Button, Field, Input, Panel, Select, inputClass } from "@/components/admin/ui";
@@ -24,6 +24,8 @@ export type UserRow = {
   active: boolean;
   /** Two-step login (TOTP) is on. */
   twoFactor: boolean;
+  /** Too many failed logins: sign-in refused until the window ends or an admin unlocks it. */
+  locked: boolean;
   avatar: string | null;
   jobTitle: string | null;
 };
@@ -150,6 +152,19 @@ export function UsersView({ users, currentUserId }: { users: UserRow[]; currentU
                           <ShieldCheck className="size-2.5" />
                           2FA
                         </span>
+                      )}
+                      {user.locked && (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => act(() => unlockUser(user.id), `Kunci ${user.name} dibuka. Ia bisa mencoba masuk lagi.`)}
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-px text-[10px] font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/60"
+                          title="Terlalu banyak percobaan masuk yang gagal. Klik untuk membuka kunci."
+                          aria-label={`Buka kunci ${user.name}`}
+                        >
+                          <LockOpen className="size-2.5" />
+                          Terkunci · buka
+                        </button>
                       )}
                     </p>
                     <p className="truncate text-xs text-fg-subtle">

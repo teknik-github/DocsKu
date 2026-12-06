@@ -20,6 +20,8 @@ export type Permission =
   | "templates.manage"
   /** Glossary terms and their tooltips. */
   | "glossary.manage"
+  /** Snippet variables and reusable blocks (lib/snippets.ts). */
+  | "snippets.manage"
   | "home.edit"
   | "comments.moderate"
   | "stats.view"
@@ -36,6 +38,7 @@ const RULES: Record<Permission, readonly Role[]> = {
   "pages.import": STAFF,
   "templates.manage": STAFF,
   "glossary.manage": STAFF,
+  "snippets.manage": STAFF,
   "home.edit": STAFF,
   "comments.moderate": STAFF,
   "stats.view": STAFF,

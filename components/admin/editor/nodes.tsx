@@ -653,6 +653,58 @@ export const Mermaid = Node.create({
   addNodeView: () => ReactNodeViewRenderer(MermaidView),
 });
 
+// ---------- Snippet block (lib/snippets.ts) ----------
+
+/** What the editor knows about the library: titles and a text excerpt per block, values per variable. */
+export type EditorSnippets = { blocks: { key: string; title: string; excerpt: string }[]; variables: { key: string; value: string }[] };
+
+function SnippetView(props: NodeViewProps) {
+  const name = String(props.node.attrs.name ?? "");
+  const library = (props.extension.options as { library: EditorSnippets }).library;
+  const block = library.blocks.find((b) => b.key === name);
+  return (
+    <BlockFrame
+      label="Snippet"
+      onDelete={props.deleteNode}
+      className={block ? "" : "border-red-300 dark:border-red-900/60"}
+      controls={
+        <a href="/admin/snippets#blok" target="_blank" rel="noreferrer" className="text-[11px] text-accent hover:underline">
+          Kelola snippet
+        </a>
+      }
+    >
+      <div contentEditable={false} className="space-y-1" data-testid="snippet-node">
+        {block ? (
+          <>
+            <p className="text-sm font-medium text-fg">
+              {block.title} <span className="font-mono text-xs font-normal text-fg-subtle">{name}</span>
+            </p>
+            <p className="line-clamp-3 text-xs text-fg-muted">{block.excerpt || "Blok kosong."}</p>
+            <p className="text-[11px] text-fg-subtle">Isinya diatur di halaman Snippet dan sama di setiap halaman yang memakainya.</p>
+          </>
+        ) : (
+          <p className="text-sm text-red-700 dark:text-red-400">
+            Blok snippet “{name}” tidak ada (dihapus atau salah nama), jadi tidak tampil untuk pembaca.
+          </p>
+        )}
+      </div>
+    </BlockFrame>
+  );
+}
+
+export const SnippetNode = Node.create<{ library: EditorSnippets }>({
+  name: "snippet",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addOptions: () => ({ library: { blocks: [], variables: [] } }),
+  addAttributes: () => ({ name: { default: "" } }),
+  parseHTML: () => [{ tag: 'div[data-type="snippet"]' }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-type": "snippet" })],
+  addNodeView: () => ReactNodeViewRenderer(SnippetView),
+});
+
 export const templates = {
   embed: (): JSONContent => ({ type: "embed", attrs: { url: "", caption: null } }),
   mermaid: (): JSONContent => ({

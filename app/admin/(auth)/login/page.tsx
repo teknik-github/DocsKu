@@ -13,7 +13,7 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
     <AuthCard
       title="Masuk ke akun Anda"
       description="Masukkan email dan password untuk membuka dashboard dokumentasi."
-      footer="Lupa password atau belum punya akun? Minta admin tim Anda untuk mengatur ulang atau menambahkan akun."
+      footer="Belum punya akun? Minta admin tim Anda untuk menambahkannya."
     >
       <Suspense fallback={<div className="h-56" />}>
         <LoginGate searchParams={searchParams} />
@@ -26,11 +26,12 @@ async function LoginGate({ searchParams }: Pick<PageProps<"/admin/login">, "sear
   if (await getCurrentUser()) redirect("/admin");
   const [{ total }] = await db.select({ total: count() }).from(schema.users);
   if (total === 0) redirect("/admin/setup");
-  const { next, habis } = await searchParams;
+  const { next, habis, diatur } = await searchParams;
   return (
     <LoginForm
       next={typeof next === "string" ? next : undefined}
       notice={habis ? "Verifikasi dua langkah berakhir (waktu habis atau terlalu banyak kode salah). Masukkan email dan password lagi." : undefined}
+      success={diatur ? "Password baru sudah disimpan. Silakan masuk dengannya." : undefined}
     />
   );
 }

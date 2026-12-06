@@ -159,6 +159,9 @@ function renderNode(node: JSONContent, ctx: Context, key: number): React.ReactNo
           {children()}
         </Accordion>
       );
+    case "snippet":
+      // Expanded by expandSnippets before rendering; a block that no longer exists shows nothing.
+      return null;
     case "embed":
       return <Embed key={key} url={String(attrs.url ?? "")} caption={attrs.caption ?? null} />;
     case "mermaid":

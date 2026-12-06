@@ -108,7 +108,8 @@ export const COMPONENTS = `Komponen yang bisa dipakai di isi halaman (tulis pers
 - Accordion: <Accordion title="…">isi</Accordion>
 - Blok kode: \`\`\`bahasa title="nama-file" lalu kode, ditutup \`\`\`
 - Diagram: \`\`\`mermaid title="keterangan" lalu kode Mermaid (flowchart, sequenceDiagram, dll.), ditutup \`\`\`; pakai untuk alur atau arsitektur yang lebih jelas digambar
-- Video: <Video src="https://www.youtube.com/watch?v=…" title="keterangan" /> (YouTube, Vimeo, Loom); hanya bila pengguna memberi tautannya, jangan mengarang URL`;
+- Video: <Video src="https://www.youtube.com/watch?v=…" title="keterangan" /> (YouTube, Vimeo, Loom); hanya bila pengguna memberi tautannya, jangan mengarang URL
+- Snippet tim: <Snippet name="…" /> (blok yang dipakai ulang) dan {{nama}} (variabel, mis. {{versi}}) diisi otomatis untuk pembaca. Saat mengubah halaman, pertahankan persis seperti tertulis; jangan diganti dengan isinya dan jangan mengarang nama baru`;
 
 /**
  * Context about the page open in the editor. It changes as the user edits, so it

@@ -14,6 +14,7 @@ export function renderEmail({
   quote,
   action,
   list,
+  footer: footerText,
 }: {
   siteName: string;
   subject: string;
@@ -22,8 +23,10 @@ export function renderEmail({
   quote?: string | null;
   action?: { label: string; url: string } | null;
   list?: { title: string; items: { text: string; url?: string; meta?: string }[] }[];
+  /** Replaces the default "Atur notifikasi…" line, for account emails that aren't notifications. */
+  footer?: string;
 }): EmailContent {
-  const footer = `Email ini dikirim oleh ${siteName}. Atur notifikasi di Profil → Notifikasi email.`;
+  const footer = footerText ?? `Email ini dikirim oleh ${siteName}. Atur notifikasi di Profil → Notifikasi email.`;
   const text = [
     heading,
     "",

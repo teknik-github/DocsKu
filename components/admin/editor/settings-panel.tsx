@@ -228,7 +228,7 @@ export function SettingsPanel({
             onClick={async () => {
               const ok = await confirmDialog({
                 title: "Hapus halaman ini?",
-                message: "Halaman beserta semua revisinya dihapus permanen. Tindakan ini tidak bisa dibatalkan.",
+                message: "Halaman dipindahkan ke tempat sampah dan hilang dari situs. Anda bisa memulihkannya dari Halaman → Tempat sampah selama 30 hari.",
                 confirmLabel: "Hapus halaman",
                 tone: "danger",
               });

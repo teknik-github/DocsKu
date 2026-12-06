@@ -366,6 +366,7 @@ function block(node: JSONContent, ctx: Ctx, key: number): ReactNode {
       // Diagrams are drawn by the browser; the PDF prints their source under the caption.
       return codeBlock({ type: "codeBlock", attrs: { language: "mermaid" }, content: [{ type: "text", text: String(a.code ?? "") }] }, key, clean(String(a.caption || "Diagram (Mermaid)")));
     case "hero":
+    case "snippet":
       return null;
     default:
       return node.content?.length ? <View key={key}>{blocks(node.content, ctx)}</View> : null;

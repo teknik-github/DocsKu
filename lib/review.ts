@@ -6,6 +6,8 @@ import { db, schema } from "@/db";
 import { headingIds, isExternalHref, safeHref, textOf, walk } from "@/lib/content/doc";
 import { STORED_NAME, uploadPath } from "@/lib/media";
 import type { ReviewSettings } from "@/lib/site-types";
+import { getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 
 /**
  * Content review (Tinjauan, /admin/review): published doc pages are due for a
@@ -167,14 +169,17 @@ function ownOrigin() {
  * External http(s) links are returned with their last check from `link_checks`.
  */
 export async function scanLinks(): Promise<{ problems: LinkProblem[]; external: ExternalLinkState[]; scanned: number }> {
-  const [pages, redirects, media, checks] = await Promise.all([
+  const [rawPages, redirects, media, checks, library] = await Promise.all([
     db
       .select({ id: schema.pages.id, slug: schema.pages.slug, title: schema.pages.title, status: schema.pages.status, kind: schema.pages.kind, visibility: schema.pages.visibility, content: schema.pages.content })
       .from(schema.pages),
     db.select({ fromPath: schema.redirects.fromPath }).from(schema.redirects),
     db.select({ filename: schema.media.filename }).from(schema.media),
     db.select().from(schema.linkChecks),
+    getSnippetLibrary(),
   ]);
+  // Links as readers get them: inside snippet blocks, with variables filled in.
+  const pages = rawPages.map((page) => ({ ...page, content: expandSnippets(page.content, library) }));
   const bySlug = new Map(pages.filter((p) => p.kind === "doc").map((p) => [p.slug, p]));
   const anchors = new Map<string, Set<string>>();
   const anchorsOf = (page: (typeof pages)[number]) => {

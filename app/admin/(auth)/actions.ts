@@ -2,11 +2,14 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { getDummyHash, hashPassword, verifyPassword } from "@/lib/auth/password";
-import { clearFailures, isRateLimited, recordFailure } from "@/lib/auth/rate-limit";
+import { LOGIN_LIMIT_PER_ACCOUNT, LOGIN_LIMIT_PER_IP, LOGIN_WINDOW_MS, allowHit, clearHits, isLimited, loginAccountKey, loginIpKey, recordHit } from "@/lib/auth/limits";
+import { allow } from "@/lib/auth/rate-limit";
+import { completePasswordReset, sendPasswordChangedNotice, sendPasswordReset } from "@/lib/auth/password-reset";
 import { clientIp } from "@/lib/auth/request";
 import { createSession, destroySession } from "@/lib/auth/session";
 import { getCurrentUser } from "@/lib/auth/dal";
@@ -21,10 +24,6 @@ import {
 import { logActivity } from "@/lib/activity";
 import { getSecuritySettings } from "@/lib/data/security";
 import { emailSchema, fieldErrors, keepValues, passwordSchema, type FormState } from "@/lib/validation";
-
-/** Failed logins allowed per 15 minutes. */
-const LOGIN_LIMIT_PER_ACCOUNT = 10;
-const LOGIN_LIMIT_PER_IP = 20;
 
 const setupSchema = z
   .object({
@@ -82,9 +81,9 @@ export async function loginAction(_: FormState, formData: FormData): Promise<For
 
   // Failures count per account (the IP can't be trusted without a proxy) and, behind a trusted proxy, per IP too.
   const ip = clientIp(await headers());
-  const limits: [key: string, limit: number][] = [[`login:email:${parsed.data.email}`, LOGIN_LIMIT_PER_ACCOUNT]];
-  if (ip) limits.push([`login:ip:${ip}`, LOGIN_LIMIT_PER_IP]);
-  if (limits.some(([key, limit]) => isRateLimited(key, limit))) {
+  const limits: [key: string, limit: number][] = [[loginAccountKey(parsed.data.email), LOGIN_LIMIT_PER_ACCOUNT]];
+  if (ip) limits.push([loginIpKey(ip), LOGIN_LIMIT_PER_IP]);
+  if (await isLimited(limits)) {
     return { error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit.", values };
   }
 
@@ -100,7 +99,7 @@ export async function loginAction(_: FormState, formData: FormData): Promise<For
     .where(eq(schema.users.email, parsed.data.email));
   const valid = await verifyPassword(parsed.data.password, user?.passwordHash ?? (await getDummyHash()));
   if (!user || !valid) {
-    for (const [key] of limits) recordFailure(key);
+    await recordHit(limits.map(([key]) => key), LOGIN_WINDOW_MS);
     // Only failures on real accounts are logged, so guessing emails can't fill the log.
     if (user) await logActivity({ user: null, action: "auth.login_failed", target: { type: "user", id: user.id, label: user.name }, meta: { email: parsed.data.email, ip } });
     return { error: "Email atau password salah.", values };
@@ -113,7 +112,7 @@ export async function loginAction(_: FormState, formData: FormData): Promise<For
     redirect(`/admin/login/verify${next === "/admin" ? "" : `?next=${encodeURIComponent(next)}`}`);
   }
 
-  clearFailures(limits[0][0]);
+  await clearHits(limits[0][0]);
   await createSession(user.id);
   await logActivity({ user, action: "auth.login", meta: { ip } });
   if (user.role === "admin" && (await getSecuritySettings()).requireAdmin2fa) redirect("/admin/profile?2fa=wajib");
@@ -133,8 +132,10 @@ export async function verifyLoginAction(_: FormState, formData: FormData): Promi
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
 
   const ip = clientIp(await headers());
-  const accountKey = `login:email:${challenge.email}`;
-  if (isRateLimited(accountKey, LOGIN_LIMIT_PER_ACCOUNT) || (ip && isRateLimited(`login:ip:${ip}`, LOGIN_LIMIT_PER_IP))) {
+  const accountKey = loginAccountKey(challenge.email);
+  const limits: [key: string, limit: number][] = [[accountKey, LOGIN_LIMIT_PER_ACCOUNT]];
+  if (ip) limits.push([loginIpKey(ip), LOGIN_LIMIT_PER_IP]);
+  if (await isLimited(limits)) {
     await clearLoginChallenge(challenge.id);
     return { error: "Terlalu banyak percobaan. Coba lagi dalam 15 menit.", values: { expired: "1" } };
   }
@@ -145,8 +146,7 @@ export async function verifyLoginAction(_: FormState, formData: FormData): Promi
 
   const method = await checkSecondFactor(challenge, parsed.data.code);
   if (!method) {
-    recordFailure(accountKey);
-    if (ip) recordFailure(`login:ip:${ip}`);
+    await recordHit(limits.map(([key]) => key), LOGIN_WINDOW_MS);
     const left = await recordChallengeFailure(challenge.id);
     await logActivity({ user: null, action: "auth.2fa_failed", target: { type: "user", id: challenge.userId, label: challenge.name }, meta: { ip } });
     if (left === 0) {
@@ -156,11 +156,50 @@ export async function verifyLoginAction(_: FormState, formData: FormData): Promi
     return { fieldErrors: { code: `Kode salah atau sudah dipakai. Sisa ${left} percobaan.` } };
   }
 
-  clearFailures(accountKey);
+  await clearHits(accountKey);
   await clearLoginChallenge(challenge.id);
   await createSession(challenge.userId);
   await logActivity({ user: { id: challenge.userId, name: challenge.name }, action: "auth.login", meta: { ip, method } });
   redirect(safeNext(formData.get("next")));
+}
+
+/** Reset requests per hour: per address, per IP (behind a trusted proxy), and for the whole server. */
+const RESET_PER_EMAIL = 3;
+const RESET_PER_IP = 10;
+const RESET_WINDOW_MS = 60 * 60 * 1000;
+
+const forgotSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email("Masukkan alamat email yang valid.")) });
+
+/**
+ * "Lupa password": always the same answer, so the form can't tell which
+ * addresses have an account; the email itself goes out after the response.
+ */
+export async function forgotPasswordAction(_: FormState, formData: FormData): Promise<FormState> {
+  const values = keepValues(formData, ["email"]);
+  const parsed = forgotSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error), values };
+  const ip = clientIp(await headers());
+  const keys: [string, number][] = [[`reset:email:${parsed.data.email}`, RESET_PER_EMAIL]];
+  if (ip) keys.push([`reset:ip:${ip}`, RESET_PER_IP]);
+  if (!allow("reset:all", 60, RESET_WINDOW_MS) || !(await allowHit(keys, RESET_WINDOW_MS))) {
+    return { error: "Terlalu banyak permintaan. Coba lagi dalam satu jam.", values };
+  }
+  after(() => sendPasswordReset(parsed.data.email, ip));
+  return { success: "sent", values };
+}
+
+const resetSchema = z
+  .object({ token: z.string().min(1), password: passwordSchema, confirm: z.string() })
+  .refine((data) => data.password === data.confirm, { path: ["confirm"], message: "Password tidak sama." });
+
+/** The page the email links to: a new password, then back to the login page. */
+export async function resetPasswordAction(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = resetSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const account = await completePasswordReset(parsed.data.token, parsed.data.password);
+  if (!account) return { error: "Tautan ini sudah tidak berlaku (sudah dipakai, kedaluwarsa, atau ada tautan yang lebih baru). Minta tautan baru.", values: { expired: "1" } };
+  after(() => sendPasswordChangedNotice(account));
+  redirect("/admin/login?diatur=1");
 }
 
 /** "Batal" on the second step: forget the challenge. */

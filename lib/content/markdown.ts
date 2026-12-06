@@ -98,6 +98,9 @@ function block(node: JSONContent, indent: string): string {
       return wrap("Accordion", attr("title", a.title), blocks(node.content));
     case "embed":
       return `<Video${attr("src", a.url)}${attr("title", a.caption)} />`;
+    case "snippet":
+      // A reusable block (lib/snippets.ts); readers' copies are expanded before they get here.
+      return `<Snippet${attr("name", a.name)} />`;
     case "mermaid": {
       const code = String(a.code ?? "");
       const fence = code.includes("```") ? "````" : "```";

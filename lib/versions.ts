@@ -3,7 +3,8 @@ import { cacheLife, cacheTag } from "next/cache";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { JSONContent } from "@tiptap/core";
 import { buildingWithoutDatabase, db, schema } from "@/db";
-import { getNavigation } from "@/lib/data/site";
+import { getNavigation, getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 import { isGroup } from "@/lib/navigation";
 import type { NavItem, NavTab } from "@/lib/site-types";
 
@@ -142,6 +143,8 @@ export async function archiveCurrentDocs(input: { slug: string; label: string; n
     .where(and(eq(schema.pages.status, "published"), eq(schema.pages.kind, "doc"), eq(schema.pages.visibility, "public"), isNull(schema.pages.translationOf)));
   if (!pages.length) return { ok: false, error: "Belum ada halaman terbit untuk diarsipkan." };
   const slugs = new Set(pages.map((page) => page.slug));
+  // Archives are frozen: snippet values are written in as they are today.
+  const library = await getSnippetLibrary();
   const tabs = (await getNavigation())
     .map((tab) => {
       const sections = tab.sections.map((section) => ({ ...section, items: rewriteItems(section.items, input.slug, slugs) })).filter((section) => section.items.length);
@@ -160,7 +163,7 @@ export async function archiveCurrentDocs(input: { slug: string; label: string; n
         slug: page.slug,
         title: page.title,
         description: page.description,
-        content: rewriteDoc(page.content, input.slug, slugs),
+        content: rewriteDoc(expandSnippets(page.content, library), input.slug, slugs),
         publishedAt: page.publishedAt,
       })),
     );

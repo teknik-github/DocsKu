@@ -643,3 +643,58 @@ export const docVersionPages = pgTable(
   },
   (t) => [primaryKey({ columns: [t.versionId, t.slug] })],
 );
+
+/**
+ * Shared rate limits that must survive a restart and be clearable from outside
+ * the app (the `docsku unlock` CLI): failed logins per account and per IP, and
+ * password reset requests. One row per key, counting within a fixed window.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(0),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limits_reset_idx").on(t.resetAt)],
+);
+
+/** "Lupa password": single-use links sent by email. `id` is the SHA-256 of the token in the link. */
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
+);
+
+/**
+ * Tempat sampah: a deleted doc page with everything that cascades from it
+ * (revisions, redirects, comments, notes, reader stats) as one JSON snapshot,
+ * plus where it sat in the navigation. Restoring re-inserts the rows with
+ * their original ids; entries older than TRASH_DAYS are purged.
+ */
+export const pageTrash = pgTable(
+  "page_trash",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pageId: uuid("page_id").notNull(),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    status: pageStatusEnum("status").notNull(),
+    locale: text("locale").notNull(),
+    /** Author or owner when deleted, so contributors see their own pages in the trash. */
+    authorId: uuid("author_id"),
+    deletedById: uuid("deleted_by_id").references(() => users.id, { onDelete: "set null" }),
+    deletedByName: text("deleted_by_name").notNull(),
+    data: jsonb("data").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("page_trash_deleted_idx").on(t.deletedAt)],
+);

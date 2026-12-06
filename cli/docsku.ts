@@ -20,6 +20,9 @@ import { hashPassword } from "../lib/auth/password";
 const MIN_LENGTH = 10; // same rule as passwordSchema in lib/validation.ts
 const MAX_LENGTH = 200;
 const ACTOR = "CLI server";
+// Same keys and limit as lib/auth/limits.ts (failed logins in the rate_limits table).
+const LOGIN_LIMIT_PER_ACCOUNT = 10;
+const accountKey = (email: string) => `login:email:${email.trim().toLowerCase()}`;
 
 const HELP = `Docsku CLI: pemulihan akun dari server.
 
@@ -30,9 +33,11 @@ Pemakaian:
       --password-stdin                  Baca password dari stdin (untuk skrip)
       --reset-2fa                       Sekalian matikan verifikasi dua langkah
   docsku reset-2fa <email>              Matikan verifikasi dua langkah akun itu
+  docsku unlock <email>                 Buka kunci akun yang terkunci karena salah password
+      --all                             Buka semua kunci masuk (akun dan IP)
   docsku help                           Bantuan ini
 
-Setelah reset, akun itu dikeluarkan dari semua perangkat.`;
+Setelah reset, akun itu dikeluarkan dari semua perangkat dan kuncinya dibuka.`;
 
 class CliError extends Error {}
 
@@ -123,12 +128,17 @@ async function newPassword(flags: Set<string>): Promise<{ password: string; gene
 }
 
 async function listUsers(sql: Sql) {
-  const rows = await sql<{ email: string; name: string; role: string; totp: boolean }[]>`
-    select email, name, role, totp_enabled_at is not null as totp from users order by role, lower(email)`;
+  const rows = await sql<{ email: string; name: string; role: string; totp: boolean; locked: boolean }[]>`
+    select u.email, u.name, u.role, u.totp_enabled_at is not null as totp,
+      exists (select 1 from rate_limits r where r.key = 'login:email:' || lower(u.email) and r.reset_at > now() and r.count >= ${LOGIN_LIMIT_PER_ACCOUNT}) as locked
+    from users u order by u.role, lower(u.email)`;
   if (!rows.length) return console.log("Belum ada akun. Buka /admin/setup untuk membuat admin pertama.");
   const width = Math.max(5, ...rows.map((row) => row.email.length));
-  console.log(`${"EMAIL".padEnd(width)}  ${"PERAN".padEnd(11)}  2FA    NAMA`);
-  for (const row of rows) console.log(`${row.email.padEnd(width)}  ${row.role.padEnd(11)}  ${(row.totp ? "aktif" : "-").padEnd(5)}  ${row.name}`);
+  console.log(`${"EMAIL".padEnd(width)}  ${"PERAN".padEnd(11)}  2FA    KUNCI     NAMA`);
+  for (const row of rows) {
+    console.log(`${row.email.padEnd(width)}  ${row.role.padEnd(11)}  ${(row.totp ? "aktif" : "-").padEnd(5)}  ${(row.locked ? "terkunci" : "-").padEnd(8)}  ${row.name}`);
+  }
+  if (rows.some((row) => row.locked)) console.log("\nAkun terkunci karena terlalu banyak percobaan masuk yang gagal. Buka dengan: docsku unlock <email>");
 }
 
 async function resetPassword(sql: Sql, email: string | undefined, flags: Set<string>) {
@@ -142,6 +152,7 @@ async function resetPassword(sql: Sql, email: string | undefined, flags: Set<str
     // Signed out everywhere, and a login half-way through 2FA with the old password can't finish.
     await tx`delete from sessions where user_id = ${account.id}`;
     await tx`delete from login_challenges where user_id = ${account.id}`;
+    await tx`delete from rate_limits where key = ${accountKey(account.email)}`;
   });
   await logActivity(sql, "user.password_reset", account);
   if (resetTwoFactor) await logActivity(sql, "user.2fa_reset", account);
@@ -150,7 +161,6 @@ async function resetPassword(sql: Sql, email: string | undefined, flags: Set<str
   if (generated) console.log(`Password baru: ${password}\nSimpan sekarang, password ini tidak ditampilkan lagi. Ganti lewat Profil → Keamanan setelah masuk.`);
   if (resetTwoFactor) console.log("Verifikasi dua langkah dimatikan; aktifkan lagi lewat Profil setelah masuk.");
   else if (account.totp) console.log("Akun ini memakai verifikasi dua langkah. Kalau aplikasinya juga hilang, tambahkan --reset-2fa atau jalankan: docsku reset-2fa " + account.email);
-  console.log("Kalau login masih ditolak karena terlalu banyak percobaan, tunggu 15 menit atau mulai ulang container app.");
 }
 
 async function resetTwoFactor(sql: Sql, email: string | undefined) {
@@ -164,12 +174,32 @@ async function resetTwoFactor(sql: Sql, email: string | undefined) {
   console.log(`Verifikasi dua langkah ${account.name} <${account.email}> dimatikan. Masuk dengan password saja, lalu aktifkan lagi lewat Profil.`);
 }
 
+async function unlock(sql: Sql, email: string | undefined, flags: Set<string>) {
+  if (flags.has("--all")) {
+    if (email) throw new CliError("Pakai salah satu: docsku unlock <email> atau docsku unlock --all.");
+    const removed = await sql`delete from rate_limits where key like 'login:%' returning key`;
+    await sql`
+      insert into activity_log (user_id, actor_name, action, meta)
+      values (null, ${ACTOR}, 'user.unlock', ${sql.json({ via: "cli", all: true, count: removed.length })})`;
+    return console.log(removed.length ? `${removed.length} kunci masuk dibuka (akun dan IP).` : "Tidak ada kunci masuk yang aktif.");
+  }
+  const account = await findAccount(sql, email);
+  const removed = await sql`delete from rate_limits where key = ${accountKey(account.email)} returning count, reset_at > now() as active`;
+  const wasLocked = removed.some((row) => row.active && row.count >= LOGIN_LIMIT_PER_ACCOUNT);
+  await logActivity(sql, "user.unlock", account);
+  console.log(
+    wasLocked
+      ? `Kunci ${account.name} <${account.email}> dibuka; akun ini bisa mencoba masuk lagi.`
+      : `${account.email} tidak sedang terkunci; hitungan percobaan gagalnya dikosongkan. Kalau masih ditolak dari IP yang sama, jalankan: docsku unlock --all`,
+  );
+}
+
 async function main(argv: string[]) {
   const flags = new Set(argv.filter((arg) => arg.startsWith("--")));
   const [command, email] = argv.filter((arg) => !arg.startsWith("--"));
   if (!command || command === "help" || flags.has("--help")) return console.log(HELP);
-  if (!["users", "reset-password", "reset-2fa"].includes(command)) throw new CliError(`Perintah tidak dikenal: ${command}\n\n${HELP}`);
-  const known = command === "reset-password" ? ["--generate", "--password-stdin", "--reset-2fa"] : [];
+  if (!["users", "reset-password", "reset-2fa", "unlock"].includes(command)) throw new CliError(`Perintah tidak dikenal: ${command}\n\n${HELP}`);
+  const known = command === "reset-password" ? ["--generate", "--password-stdin", "--reset-2fa"] : command === "unlock" ? ["--all"] : [];
   const unknown = [...flags].filter((flag) => !known.includes(flag));
   if (unknown.length) throw new CliError(`Opsi tidak dikenal untuk ${command}: ${unknown.join(", ")}`);
   if (flags.has("--generate") && flags.has("--password-stdin")) throw new CliError("Pilih salah satu: --generate atau --password-stdin.");
@@ -178,6 +208,7 @@ async function main(argv: string[]) {
   try {
     if (command === "users") await listUsers(sql);
     else if (command === "reset-password") await resetPassword(sql, email, flags);
+    else if (command === "unlock") await unlock(sql, email, flags);
     else await resetTwoFactor(sql, email);
   } finally {
     await sql.end({ timeout: 5 });

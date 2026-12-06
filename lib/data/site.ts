@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { buildingWithoutDatabase, db, schema } from "@/db";
 import type { JSONContent } from "@tiptap/core";
 import { textOf, tocHeadings } from "@/lib/content/doc";
+import { EMPTY_SNIPPETS, expandSnippets, snippetLibrary, type SnippetLibrary, type SnippetSettings } from "@/lib/snippets";
 import { allPages, slugToHref, tabPages } from "@/lib/navigation";
 import { DEFAULT_COVER_COLOR } from "@/lib/cover-palette";
 import { isAiReady } from "@/lib/ai/config";
@@ -95,6 +96,18 @@ export async function getGlossary(): Promise<GlossarySettings> {
   if (buildingWithoutDatabase) return DEFAULT_GLOSSARY;
   const stored = { ...DEFAULT_GLOSSARY, ...(await readSetting<Partial<GlossarySettings>>("glossary")) };
   return { ...stored, terms: [...stored.terms].sort((a, b) => a.term.localeCompare(b.term, "id", { sensitivity: "base" })) };
+}
+
+/**
+ * The snippet library (settings key "snippets"): variables and reusable blocks.
+ * Page readers below expand it, so saving snippets refreshes the "pages" tag too.
+ */
+export async function getSnippetLibrary(): Promise<SnippetLibrary> {
+  "use cache";
+  cacheTag("settings", "pages");
+  cacheLife("max");
+  if (buildingWithoutDatabase) return snippetLibrary(EMPTY_SNIPPETS);
+  return snippetLibrary({ ...EMPTY_SNIPPETS, ...(await readSetting<Partial<SnippetSettings>>("snippets")) });
 }
 
 /** Settings key of a language's published home ("home" for the default language, "home:<code>" otherwise). */
@@ -257,7 +270,7 @@ export async function getPublishedPage(slug: string) {
     })
     .from(schema.pages)
     .where(and(eq(schema.pages.slug, slug), eq(schema.pages.status, "published"), eq(schema.pages.kind, "doc"), eq(schema.pages.visibility, "public")));
-  return page ?? null;
+  return page ? { ...page, content: expandSnippets(page.content, await getSnippetLibrary()) } : null;
 }
 
 /** The published block-edited home page, or null to use the built-in one. */
@@ -298,6 +311,7 @@ export async function getSearchIndex(locale?: string): Promise<SearchEntry[]> {
       .where(and(eq(schema.pages.status, "published"), eq(schema.pages.kind, "doc"), eq(schema.pages.visibility, "public"))),
   ]);
   const bySlug = new Map(rows.map((row) => [slugToHref(row.slug), row]));
+  const library = await getSnippetLibrary();
   return allPages(tabs).flatMap((page) => {
     const row = bySlug.get(page.href);
     if (!row) return [];
@@ -308,7 +322,7 @@ export async function getSearchIndex(locale?: string): Promise<SearchEntry[]> {
         description: row.description,
         section: page.section,
         tab: page.tab,
-        headings: tocHeadings(row.content),
+        headings: tocHeadings(expandSnippets(row.content, library)),
       },
     ];
   });

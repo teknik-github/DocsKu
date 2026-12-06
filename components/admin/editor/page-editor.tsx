@@ -30,12 +30,15 @@ import {
   Embed,
   Hero,
   Mermaid,
+  SnippetNode,
   Step,
   Steps,
   Tab,
   Tabs,
+  type EditorSnippets,
 } from "@/components/admin/editor/nodes";
 import { SlashCommand } from "@/components/admin/editor/slash-command";
+import { SnippetHighlights } from "@/components/admin/editor/snippet-highlights";
 import { BlockInsertMenu, ImageBubbleMenu, TableBubbleMenu, TextBubbleMenu } from "@/components/admin/editor/menus";
 import { ImageDialog, uploadImage } from "@/components/admin/editor/image-dialog";
 import { EditorMoreMenu } from "@/components/admin/editor/more-menu";
@@ -120,6 +123,7 @@ export function PageEditor({
   initialNote,
   initialChat,
   styleAvoid = [],
+  snippets = { blocks: [], variables: [] },
 }: {
   page: EditorPage;
   revisions: RevisionItem[];
@@ -136,6 +140,8 @@ export function PageEditor({
   initialChat?: string;
   /** Words the team avoids (Pengaturan → Gaya penulisan), flagged by the writing checks. */
   styleAvoid?: string[];
+  /** The snippet library (/admin/snippets): blocks for "/" and the snippet node, variable values for highlights. */
+  snippets?: EditorSnippets;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(page.title);
@@ -304,12 +310,15 @@ export function PageEditor({
       Hero,
       Embed,
       Mermaid,
+      SnippetNode.configure({ library: snippets }),
+      SnippetHighlights.configure({ values: new Map(snippets.variables.map((v) => [v.key, v.value])) }),
       BlockHover.configure({ bus: hoverBus }),
       NoteHighlights.configure({ onSelect: (id) => selectNote.current(id) }),
       SlashCommand.configure({
         requestImage: () => setImageDialog(true),
         requestAi: aiEnabled ? (pos) => setAiJob({ action: "write", from: pos, to: pos }) : undefined,
         home: page.kind === "home",
+        snippets,
       }),
     ],
     content: page.content,

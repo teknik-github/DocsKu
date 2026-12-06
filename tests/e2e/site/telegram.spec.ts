@@ -187,7 +187,8 @@ test.describe("Telegram bot", () => {
 
       // 8. The chat shows in the web history with its Telegram badge.
       await page.goto(`/admin/ai?c=${conversation.id}`);
-      await expect(page.getByText(`Apa kabar ${id}?`)).toBeVisible();
+      // The question shows in the history, the chat title and the transcript.
+      await expect(page.getByText(`Apa kabar ${id}?`).last()).toBeVisible();
       await expect(page.getByTestId("chat-history-item").filter({ hasText: `Apa kabar ${id}` })).toContainText("Telegram");
     } finally {
       tg.close();

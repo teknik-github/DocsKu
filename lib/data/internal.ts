@@ -4,6 +4,8 @@ import { db, schema } from "@/db";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { readNavigation } from "@/lib/automation";
 import { listedIn } from "@/lib/categories";
+import { getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 
 /**
  * Internal articles: published doc pages with `visibility = 'internal'`. They
@@ -31,7 +33,7 @@ export async function getInternalPage(slug: string) {
     })
     .from(schema.pages)
     .where(and(eq(schema.pages.slug, slug), internalPage));
-  return page ?? null;
+  return page ? { ...page, content: expandSnippets(page.content, await getSnippetLibrary()) } : null;
 }
 
 export type InternalGroup = { id: string; title: string; group: string | null; pages: { id: string; slug: string; title: string; description: string; publishedAt: string | null }[] };

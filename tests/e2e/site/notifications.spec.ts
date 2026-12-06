@@ -1,8 +1,8 @@
 import http from "node:http";
-import net from "node:net";
 import { createHmac } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { ADMIN, EDITOR, createPage, expect, test, uid } from "../support/fixtures";
+import { smtpSink } from "../support/smtp";
 
 /**
  * Email (through a throwaway SMTP sink) and a signed custom webhook (to a local
@@ -10,55 +10,7 @@ import { ADMIN, EDITOR, createPage, expect, test, uid } from "../support/fixture
  * this machine.
  */
 
-type Mail = { rcpt: string[]; data: string };
 type Hook = { headers: http.IncomingHttpHeaders; body: string };
-
-function smtpSink(): Promise<{ port: number; mails: Mail[]; close: () => void }> {
-  const mails: Mail[] = [];
-  const server = net.createServer((socket) => {
-    socket.setEncoding("utf8");
-    let buffer = "";
-    let inData = false;
-    let rcpt: string[] = [];
-    let data = "";
-    socket.write("220 sink\r\n");
-    socket.on("data", (chunk: string) => {
-      buffer += chunk;
-      for (;;) {
-        if (inData) {
-          const end = buffer.indexOf("\r\n.\r\n");
-          if (end < 0) return;
-          data += buffer.slice(0, end);
-          buffer = buffer.slice(end + 5);
-          mails.push({ rcpt, data });
-          inData = false;
-          rcpt = [];
-          data = "";
-          socket.write("250 ok\r\n");
-          continue;
-        }
-        const i = buffer.indexOf("\r\n");
-        if (i < 0) return;
-        const line = buffer.slice(0, i);
-        buffer = buffer.slice(i + 2);
-        const cmd = line.slice(0, 4).toUpperCase();
-        if (cmd === "EHLO") socket.write("250-sink\r\n250 OK\r\n");
-        else if (cmd === "RCPT") {
-          rcpt.push(line.replace(/^.*<|>.*$/g, ""));
-          socket.write("250 ok\r\n");
-        } else if (cmd === "DATA") {
-          inData = true;
-          socket.write("354 go\r\n");
-        } else if (cmd === "QUIT") {
-          socket.end("221 bye\r\n");
-          return;
-        } else socket.write("250 ok\r\n");
-      }
-    });
-    socket.on("error", () => {});
-  });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ port: (server.address() as AddressInfo).port, mails, close: () => server.close() })));
-}
 
 function receiver(): Promise<{ port: number; hooks: Hook[]; close: () => void }> {
   const hooks: Hook[] = [];

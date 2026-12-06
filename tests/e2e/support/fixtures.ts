@@ -35,6 +35,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         if (message.type() !== "error") return;
         const text = message.text();
         if (/Failed to load resource|status of 404|net::ERR_ABORTED/.test(text)) return;
+        // Third-party embeds (the YouTube player) ask for APIs our Permissions-Policy denies.
+        if (/^Permissions policy violation: [\w-]+ is not allowed in this document/.test(text) && !(message.location().url ?? "").startsWith(readState().baseURL)) return;
         errors.push(`console: ${text}`);
       });
       await use(errors);

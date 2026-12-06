@@ -74,6 +74,7 @@ const BLOCK_TAGS = new Set([
   "Tab",
   "CodeGroup",
   "Accordion",
+  "Snippet",
 ]);
 
 /**
@@ -124,14 +125,41 @@ export function escapeStrayMdx(source: string): string {
             tags.push(tag);
             return `\u0000${tags.length - 1}\u0000`;
           });
-          return masked.replace(/[<{}]/g, (char) => `\\${char}`).replace(/\u0000(\d+)\u0000/g, (_, n: string) => tags[Number(n)]);
+          return masked.replace(/(?<!\\)[<{}]/g, (char) => `\\${char}`).replace(/\u0000(\d+)\u0000/g, (_, n: string) => tags[Number(n)]);
         })
         .join("");
     })
     .join("\n");
 }
 
-export function mdxToDoc(source: string): JSONContent {
+/**
+ * `{{key}}` (a snippet variable, lib/snippets.ts) would read as an MDX
+ * expression and vanish; escaped outside code it stays literal text. Inside
+ * code fences and inline code it is literal already.
+ */
+export function protectVariables(source: string): string {
+  if (!source.includes("{{")) return source;
+  let fence: string | null = null;
+  return source
+    .split("\n")
+    .map((line) => {
+      const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+      if (marker) {
+        fence = fence ? (marker[0] === fence[0] && marker.length >= fence.length ? null : fence) : marker;
+        return line;
+      }
+      if (fence) return line;
+      return line
+        .split(/(`+[^`]*`+)/)
+        // Component tags (<Step title="… {{versi}}">) stay as written: backslashes are literal in attribute strings.
+        .map((part, i) => (i % 2 === 1 ? part : part.split(/(<[A-Z][^<>]*>)/).map((piece, j) => (j % 2 === 1 ? piece : piece.replace(/\{\{(\s*[a-z][a-z0-9_-]{0,39}\s*)\}\}/g, "\\{\\{$1\\}\\}"))).join("")))
+        .join("");
+    })
+    .join("\n");
+}
+
+export function mdxToDoc(input: string): JSONContent {
+  const source = protectVariables(input);
   let parsed: MdNode;
   try {
     parsed = parser.parse(source) as MdNode;
@@ -325,6 +353,10 @@ function jsxBlock(node: MdNode): JSONContent[] {
     case "Embed": {
       const url = attrOf(node, "src") ?? attrOf(node, "url");
       return url ? [{ type: "embed", attrs: { url, caption: attrOf(node, "title") ?? attrOf(node, "caption") ?? null } }] : [];
+    }
+    case "Snippet": {
+      const name = attrOf(node, "name");
+      return name ? [{ type: "snippet", attrs: { name } }] : [];
     }
     case "Mermaid": {
       const code = attrOf(node, "chart") ?? children.map(plainText).join("\n");

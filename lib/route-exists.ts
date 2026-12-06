@@ -12,7 +12,7 @@ import { db } from "@/db";
  *
  * What exists is kept in memory (like the redirects map): every published doc
  * slug with its visibility, the extra language codes, and the usernames with
- * a public author page. It reloads after RELOAD_MS, or at once when
+ * a public author page, and whether the glossary has terms. It reloads after RELOAD_MS, or at once when
  * `forgetRouteExistence()` runs after a change (publish, unpublish, slug,
  * visibility, delete, languages, author settings). A miss is always checked
  * against the database before answering 404, so a page published a moment ago
@@ -33,6 +33,8 @@ type Snapshot = {
   authors: Set<string>;
   /** Archived documentation versions: version slug → its page slugs. */
   archives: Map<string, Set<string>>;
+  /** The glossary has at least one term (/glosarium exists). */
+  glossary: boolean;
   at: number;
 };
 
@@ -75,9 +77,14 @@ async function archivedPages(version?: string) {
   return map;
 }
 
+async function glossaryHasTerms() {
+  const rows = await db.execute<{ n: number }>(sql`select coalesce(jsonb_array_length(value->'terms'), 0)::int as n from settings where key = 'glossary'`);
+  return (rows[0]?.n ?? 0) > 0;
+}
+
 async function load(): Promise<Snapshot> {
-  const [pages, languages, authors, archives] = await Promise.all([publishedPages(), languageCodes(), authorNames(), archivedPages()]);
-  return { pages, languages, authors, archives, at: Date.now() };
+  const [pages, languages, authors, archives, glossary] = await Promise.all([publishedPages(), languageCodes(), authorNames(), archivedPages(), glossaryHasTerms()]);
+  return { pages, languages, authors, archives, glossary, at: Date.now() };
 }
 
 async function snapshot(): Promise<Snapshot> {
@@ -143,6 +150,16 @@ export async function authorExists(username: string): Promise<boolean> {
 /** /widget/a/<slug>: a published public doc page (proxy.ts checks that the widget is switched on). */
 export async function widgetArticleExists(slug: string): Promise<boolean> {
   return (await pageVisibility(slug)) === "public";
+}
+
+/**
+ * /glosarium: the glossary has terms. Decided here because once the page is
+ * prerendered with terms, a regeneration that ends in notFound() keeps serving
+ * the old page; the proxy answers the 404 before the cache is consulted.
+ */
+export async function glossaryExists(): Promise<boolean> {
+  if ((await snapshot()).glossary) return true;
+  return glossaryHasTerms();
 }
 
 export { SESSION_COOKIE as PROXY_SESSION_COOKIE };

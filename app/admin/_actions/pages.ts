@@ -8,7 +8,8 @@ import { db, schema } from "@/db";
 import { authorize, type SessionUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { canEditPage, editablePageIds, NO_PAGE_ACCESS } from "@/lib/auth/page-access";
-import { logActivity, pageLabel, pageLabels } from "@/lib/activity";
+import { logActivity, pageLabel } from "@/lib/activity";
+import { moveToTrash } from "@/lib/pages/trash";
 import { EMPTY_DOC } from "@/lib/content/doc";
 import { PLACEHOLDER_SLUG, slugify, uniqueSlug } from "@/lib/slug";
 import { NO_NAV, ensureSection, readNavigation, resolveSection, writeNavigation } from "@/lib/automation";
@@ -298,24 +299,21 @@ async function removeFromNavigation(pageIds: string[]) {
   updateTag("navigation");
 }
 
+/** Moves a page to the trash (restorable for TRASH_DAYS days) and opens the pages list. */
 export async function deletePage(pageId: string) {
   const user = await pageEditor(pageId);
   if ("error" in user) return { ok: false as const, error: user.error };
   if (!(await mayDelete(user, [pageId])).length) return { ok: false as const, error: "Kontributor hanya bisa menghapus draf miliknya yang belum pernah terbit." };
-  // The home page can be unpublished but not deleted.
-  const label = await pageLabel(pageId);
-  const [deleted] = await db
-    .delete(schema.pages)
-    .where(and(eq(schema.pages.id, pageId), eq(schema.pages.kind, "doc")))
-    .returning({ status: schema.pages.status, slug: schema.pages.slug });
-  if (!deleted) return { ok: false as const, error: "Halaman tidak ditemukan atau tidak bisa dihapus." };
-  await logActivity({ user, action: "page.delete", target: { type: "page", id: pageId, label }, meta: { slug: deleted.slug, status: deleted.status } });
+  // The home page can be unpublished but not deleted (moveToTrash only takes doc pages).
+  const [moved] = await moveToTrash([pageId], user);
+  if (!moved) return { ok: false as const, error: "Halaman tidak ditemukan atau tidak bisa dihapus." };
+  await logActivity({ user, action: "page.trash", target: { type: "page", id: pageId, label: moved.title }, meta: { slug: moved.slug, status: moved.status } });
   await removeFromNavigation([pageId]);
-  if (deleted.status === "published") refreshPublicSite();
-  redirect("/admin/pages");
+  if (moved.status === "published") refreshPublicSite();
+  redirect(`/admin/pages?sampah=${moved.id}`);
 }
 
-/** Bulk delete from the pages list. */
+/** Bulk delete from the pages list: to the trash, like a single delete. */
 export async function deletePages(pageIds: string[]) {
   const user = await authorize("any");
   if ("error" in user) return { ok: false as const, error: user.error };
@@ -323,18 +321,13 @@ export async function deletePages(pageIds: string[]) {
   if (!parsed.success || !parsed.data.length) return { ok: false as const, error: "Tidak ada halaman dipilih." };
   const allowed = await mayDelete(user, parsed.data);
   if (allowed.length < parsed.data.length) return { ok: false as const, error: "Kontributor hanya bisa menghapus draf miliknya yang belum pernah terbit." };
-  const ids = { data: allowed };
-  const labels = await pageLabels(ids.data);
-  const deleted = await db
-    .delete(schema.pages)
-    .where(and(inArray(schema.pages.id, ids.data), eq(schema.pages.kind, "doc")))
-    .returning({ id: schema.pages.id, slug: schema.pages.slug });
-  for (const page of deleted) {
-    await logActivity({ user, action: "page.delete", target: { type: "page", id: page.id, label: labels.get(page.id) }, meta: { slug: page.slug, bulk: true } });
+  const moved = await moveToTrash(allowed, user);
+  for (const page of moved) {
+    await logActivity({ user, action: "page.trash", target: { type: "page", id: page.pageId, label: page.title }, meta: { slug: page.slug, status: page.status, bulk: moved.length > 1 } });
   }
-  await removeFromNavigation(ids.data);
+  await removeFromNavigation(allowed);
   refreshPublicSite();
-  return { ok: true as const };
+  return { ok: true as const, count: moved.length, trashIds: moved.map((page) => page.id) };
 }
 
 /** Pages the user may delete: staff any doc page; a contributor only their own pages that were never published. */

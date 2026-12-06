@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { FileQuestion, Files, LayoutTemplate, ListTree, Lock, Plus, Search, Upload } from "lucide-react";
+import { FileQuestion, Files, LayoutTemplate, ListTree, Lock, Plus, Search, Trash2, Upload } from "lucide-react";
 import { NewPageButton } from "@/components/admin/new-page-button";
 import { requireUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -17,6 +17,8 @@ import { CategoryActions, CategoryImage, NewCategoryButton } from "@/components/
 import { Icon } from "@/components/icon";
 import { PageHeader, buttonClass, inputClass } from "@/components/admin/ui";
 import { readLanguages } from "@/lib/translations";
+import { countTrash, trashTitle } from "@/lib/pages/trash";
+import { TrashUndoBanner } from "@/components/admin/trash";
 
 export const metadata = { title: "Halaman" };
 
@@ -59,7 +61,9 @@ async function PagesView({ searchParams }: Pick<PageProps<"/admin/pages">, "sear
   /** `?persetujuan=1`: pages waiting for approval (staff) or the contributor's submitted/returned pages. */
   const approvalOnly = params.persetujuan === "1";
   const q = typeof params.q === "string" ? params.q.trim() : "";
-  const [navigation, everyPage, languages] = await Promise.all([readNavigation(), listPages({ ownedBy: staff ? undefined : user.id }), readLanguages()]);
+  const [navigation, everyPage, languages, trashCount] = await Promise.all([readNavigation(), listPages({ ownedBy: staff ? undefined : user.id }), readLanguages(), countTrash(user)]);
+  /** `?sampah=<trash id>`: just deleted from the editor, offer to undo. */
+  const justTrashed = typeof params.sampah === "string" ? await trashTitle(user, params.sampah) : null;
   const [editing, quality] = await Promise.all([presenceByPage(everyPage.map((page) => page.id)), pageQuality(everyPage.map((page) => page.id))]);
   /** `?kualitas=perbaiki`: pages whose writing checks score below "Baik". */
   const weakOnly = params.kualitas === "perbaiki";
@@ -219,6 +223,14 @@ async function PagesView({ searchParams }: Pick<PageProps<"/admin/pages">, "sear
             <LayoutTemplate className="size-4 shrink-0 text-fg-subtle" />
             <span className="min-w-0 flex-1 truncate">Templat halaman</span>
           </Link>
+          <Link
+            href="/admin/pages/sampah"
+            className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm text-fg-muted transition-colors hover:bg-fill hover:text-fg"
+          >
+            <Trash2 className="size-4 shrink-0 text-fg-subtle" />
+            <span className="min-w-0 flex-1 truncate">Tempat sampah</span>
+            {trashCount > 0 && <span className="text-xs text-fg-subtle tabular-nums">{trashCount}</span>}
+          </Link>
           {(uncategorised > 0 || groups.length === 0) && (
             <div className="space-y-0.5 border-t border-line pt-3">
               {sideLink(NONE, "Tanpa kategori", uncategorised, <FileQuestion className="size-4 shrink-0 text-fg-subtle" />)}
@@ -238,6 +250,7 @@ async function PagesView({ searchParams }: Pick<PageProps<"/admin/pages">, "sear
 
       {/* Right: the category's articles */}
       <section className="min-w-0 space-y-4">
+        {justTrashed && <TrashUndoBanner ids={[justTrashed.id]} label={`“${justTrashed.title}”`} reopen />}
         <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-line bg-surface p-5">
           <div className="flex min-w-0 items-start gap-4">
             {current && <CategoryImage key={current.id} id={current.id} image={current.image} icon={current.icon} editable={isAdmin} />}

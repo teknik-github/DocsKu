@@ -45,6 +45,9 @@ const TEXT: Record<string, (m: Meta) => ActivityText> = {
   "page.unpublish": () => ({ verb: "menarik dari situs", tone: "warn" }),
   "page.unschedule": () => ({ verb: "membatalkan jadwal terbit" }),
   "page.delete": () => ({ verb: "menghapus halaman", tone: "danger" }),
+  "page.trash": (m) => ({ verb: "memindahkan ke tempat sampah", tone: "danger", after: m.bulk ? " (bersama halaman lain)" : "" }),
+  "page.untrash": (m) => ({ verb: "memulihkan dari tempat sampah", tone: "good", after: m.newSlug ? ` dengan alamat baru /docs/${str(m.newSlug)}` : "" }),
+  "page.purge": (m) => ({ verb: m.auto ? "menghapus permanen (30 hari di tempat sampah)" : "menghapus permanen", tone: "danger" }),
   "page.restore": (m) => ({ verb: "memulihkan revisi lama", after: m.revisionAt ? ` (${fmt(m.revisionAt)})` : "" }),
   "page.submit": (m) => ({ verb: "mengajukan untuk ditinjau", after: m.note ? `: “${str(m.note)}”` : "" }),
   "page.withdraw": () => ({ verb: "membatalkan pengajuan" }),
@@ -62,6 +65,9 @@ const TEXT: Record<string, (m: Meta) => ActivityText> = {
   "template.create": () => ({ verb: "menyimpan templat" }),
   "template.update": () => ({ verb: "mengubah templat" }),
   "template.delete": () => ({ verb: "menghapus templat", tone: "danger" }),
+  "snippet.create": (m) => ({ verb: m.kind === "block" ? "membuat blok snippet" : "membuat variabel snippet" }),
+  "snippet.update": (m) => ({ verb: m.kind === "block" ? "mengubah blok snippet" : "mengubah nilai variabel" }),
+  "snippet.delete": (m) => ({ verb: m.kind === "block" ? "menghapus blok snippet" : "menghapus variabel snippet", tone: "danger" }),
   "glossary.create": () => ({ verb: "menambah istilah glosarium" }),
   "glossary.update": () => ({ verb: "mengubah istilah glosarium" }),
   "glossary.delete": () => ({ verb: "menghapus istilah glosarium", tone: "danger" }),
@@ -102,6 +108,7 @@ const TEXT: Record<string, (m: Meta) => ActivityText> = {
     noTarget: true,
   }),
   "user.2fa_reset": () => ({ verb: "mengatur ulang verifikasi dua langkah milik", tone: "warn" }),
+  "user.unlock": (m) => (m.all ? { verb: "membuka semua kunci masuk (akun dan IP)", noTarget: true } : { verb: "membuka kunci masuk milik" }),
 
   "media.upload": () => ({ verb: "mengunggah" }),
   "media.delete": () => ({ verb: "menghapus media", tone: "danger" }),
@@ -136,6 +143,8 @@ const TEXT: Record<string, (m: Meta) => ActivityText> = {
   "auth.2fa_enable": () => ({ verb: "mengaktifkan verifikasi dua langkah", noTarget: true, tone: "good" }),
   "auth.2fa_disable": () => ({ verb: "menonaktifkan verifikasi dua langkah", noTarget: true, tone: "warn" }),
   "auth.2fa_codes": () => ({ verb: "membuat kode pemulihan baru", noTarget: true }),
+  "auth.reset_request": () => ({ verb: "", subject: "Tautan atur ulang password dikirim untuk", tone: "warn" }),
+  "auth.reset_password": () => ({ verb: "mengatur ulang password lewat tautan email", noTarget: true, tone: "warn" }),
 };
 
 export function activityText(action: string, meta: Meta): ActivityText {

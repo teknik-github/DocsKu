@@ -4,6 +4,8 @@ import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { db, schema } from "@/db";
 import { toMarkdown } from "@/lib/content/markdown";
+import { getSnippetLibrary } from "@/lib/data/site";
+import { expandSnippets } from "@/lib/snippets";
 import { writeFrontmatter } from "@/lib/frontmatter";
 import { findCategory, listedIn } from "@/lib/categories";
 import { readNavigation } from "@/lib/automation";
@@ -56,6 +58,8 @@ export async function buildDocsExport(options: ExportOptions): Promise<{ zip: Ui
   const mediaFiles = new Set<string>();
   const index: { path: string; slug: string; title: string; status: string }[] = [];
 
+  // Exported files stand on their own: snippet values are written in.
+  const library = await getSnippetLibrary();
   for (const row of rows) {
     const live = row.status === "published";
     const title = (live ? row.title : row.draftTitle) || row.title || row.draftTitle || "Tanpa judul";
@@ -75,7 +79,7 @@ export async function buildDocsExport(options: ExportOptions): Promise<{ zip: Ui
     for (let i = 2; used.has(path); i++) path = `${folder}/${base}-${i}.mdx`;
     used.add(path);
 
-    const body = toMarkdown(content);
+    const body = toMarkdown(expandSnippets(content, library));
     const frontmatter = writeFrontmatter({
       title,
       description,
